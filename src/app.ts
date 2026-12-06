@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { errorHandler, notFoundHandler } from "./errors";
 import { accountsRouter } from "./routes/accounts";
 import { healthRouter } from "./routes/health";
+import { transfersRouter } from "./routes/transfers";
 
 /**
  * Builds the app without starting a server. Tests pass in their own pool
@@ -16,6 +17,7 @@ export function createApp(pool: Pool): express.Express {
 
   app.use(healthRouter(pool));
   app.use(accountsRouter(pool));
+  app.use(transfersRouter(pool));
 
   // Order matters: these run only if no route above handled the request.
   app.use(notFoundHandler);
