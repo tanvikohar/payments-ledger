@@ -1,0 +1,40 @@
+# Runs the whole system with one command:  docker compose up --build
+# The API is then on http://localhost:3000 (change with API_PORT=4000).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ledger
+      # Fine for a local demo. A real deployment reads this from a secret store.
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Postgres runs these .sql files in alphabetical order, but only the
+      # first time, when the data volume is empty. See the README for the
+      # limitation this implies.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    # No ports published: only the api container can reach the database.
+
+  api:
+    build: .
+    environment:
+      # "db" is the service name above; compose gives each service a DNS name.
+      DATABASE_URL: postgres://ledger:ledger@db:5432/ledger
+      PORT: "3000"
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      db:
+        # Wait until Postgres is actually accepting connections (and has run
+        # the migrations), not merely until its container has started.
+        condition: service_healthy
+
+volumes:
+  pgdata:
