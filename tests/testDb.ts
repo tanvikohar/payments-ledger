@@ -14,5 +14,5 @@ export function assertIsTestDatabase(url: string): string {
 }
 
 export async function truncateAll(pool: Pool): Promise<void> {
-  await pool.query("TRUNCATE ledger_entries, transfers, accounts RESTART IDENTITY CASCADE");
+  await pool.query("TRUNCATE idempotency_keys, ledger_entries, transfers, accounts RESTART IDENTITY CASCADE");
 }

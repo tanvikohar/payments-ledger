@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { Pool } from "pg";
 import { createApp } from "../src/app";
@@ -13,6 +14,11 @@ beforeAll(() => {
 });
 beforeEach(() => truncateAll(pool));
 afterAll(() => pool.end());
+
+/** POST /transfers with a fresh idempotency key, like a well-behaved client. */
+function postTransfer(key: string = randomUUID()) {
+  return request(app).post("/transfers").set("Idempotency-Key", key);
+}
 
 async function createAccount(initialBalanceCents: number): Promise<number> {
   const res = await request(app).post("/accounts").send({ name: "test", initialBalanceCents });
@@ -56,8 +62,7 @@ describe("POST /transfers", () => {
     const alice = await createAccount(10_000);
     const bob = await createAccount(2_500);
 
-    const res = await request(app)
-      .post("/transfers")
+    const res = await postTransfer()
       .send({ fromAccountId: alice, toAccountId: bob, amountCents: 1_999 });
 
     expect(res.status).toBe(201);
@@ -86,7 +91,7 @@ describe("POST /transfers", () => {
     const a = await createAccount(0);
     const b = await createAccount(700);
 
-    const res = await request(app).post("/transfers").send({ fromAccountId: b, toAccountId: a, amountCents: 700 });
+    const res = await postTransfer().send({ fromAccountId: b, toAccountId: a, amountCents: 700 });
 
     expect(res.status).toBe(201);
     expect(await balanceOf(a)).toBe(700);
@@ -97,7 +102,7 @@ describe("POST /transfers", () => {
     const a = await createAccount(100);
     const b = await createAccount(0);
 
-    const res = await request(app).post("/transfers").send({ fromAccountId: a, toAccountId: b, amountCents: 101 });
+    const res = await postTransfer().send({ fromAccountId: a, toAccountId: b, amountCents: 101 });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe("insufficient_funds");
@@ -112,7 +117,7 @@ describe("POST /transfers", () => {
   ])("returns 404 when the %s does not exist and changes nothing", async (_label, body) => {
     const real = await createAccount(500);
 
-    const res = await request(app).post("/transfers").send({ ...body(real), amountCents: 1 });
+    const res = await postTransfer().send({ ...body(real), amountCents: 1 });
 
     expect(res.status).toBe(404);
     expect(res.body.error).toMatchObject({ code: "account_not_found", message: "Account 999 does not exist" });
@@ -122,7 +127,7 @@ describe("POST /transfers", () => {
 
   it("rejects a transfer to the same account", async () => {
     const a = await createAccount(500);
-    const res = await request(app).post("/transfers").send({ fromAccountId: a, toAccountId: a, amountCents: 1 });
+    const res = await postTransfer().send({ fromAccountId: a, toAccountId: a, amountCents: 1 });
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe("same_account");
     expect(await counts()).toEqual({ transfers: 0, entries: 0 });
@@ -132,7 +137,7 @@ describe("POST /transfers", () => {
     const a = await createAccount(10);
     const b = await createAccount(Number.MAX_SAFE_INTEGER - 5);
 
-    const res = await request(app).post("/transfers").send({ fromAccountId: a, toAccountId: b, amountCents: 6 });
+    const res = await postTransfer().send({ fromAccountId: a, toAccountId: b, amountCents: 6 });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe("balance_limit_exceeded");
@@ -154,7 +159,7 @@ describe("POST /transfers", () => {
     await createAccount(1_000);
     await createAccount(1_000);
 
-    const res = await request(app).post("/transfers").send(body);
+    const res = await postTransfer().send(body);
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("validation_error");
@@ -174,7 +179,7 @@ describe("POST /transfers", () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
 
     try {
-      const res = await request(app).post("/transfers").send({ fromAccountId: a, toAccountId: b, amountCents: 300 });
+      const res = await postTransfer().send({ fromAccountId: a, toAccountId: b, amountCents: 300 });
       expect(res.status).toBe(500);
     } finally {
       consoleError.mockRestore();
@@ -186,7 +191,7 @@ describe("POST /transfers", () => {
     expect(await balanceOf(b)).toBe(0);
 
     // And the pool still works afterwards: the failed connection was cleaned up.
-    const ok = await request(app).post("/transfers").send({ fromAccountId: a, toAccountId: b, amountCents: 300 });
+    const ok = await postTransfer().send({ fromAccountId: a, toAccountId: b, amountCents: 300 });
     expect(ok.status).toBe(201);
   });
 });
@@ -199,7 +204,7 @@ describe("concurrent transfers", () => {
 
     const responses = await Promise.all(
       Array.from({ length: 10 }, () =>
-        request(app).post("/transfers").send({ fromAccountId: source, toAccountId: sink, amountCents: 100 }),
+        postTransfer().send({ fromAccountId: source, toAccountId: sink, amountCents: 100 }),
       ),
     );
 
@@ -216,8 +221,7 @@ describe("concurrent transfers", () => {
 
     const responses = await Promise.all(
       Array.from({ length: 40 }, (_, i) =>
-        request(app)
-          .post("/transfers")
+        postTransfer()
           .send(i % 2 === 0 ? { fromAccountId: a, toAccountId: b, amountCents: 7 } : { fromAccountId: b, toAccountId: a, amountCents: 3 }),
       ),
     );
