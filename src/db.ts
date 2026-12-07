@@ -28,8 +28,12 @@ export async function withTransaction<T>(pool: Pool, fn: (client: PoolClient) =>
   }
 }
 
-export function createPool(connectionString: string): Pool {
-  const pool = new Pool({ connectionString, max: 10 });
+/**
+ * `max` caps open connections. It is also the real limit on how many
+ * transactions run at once: extra requests queue for a free connection.
+ */
+export function createPool(connectionString: string, max = 10): Pool {
+  const pool = new Pool({ connectionString, max });
 
   // An idle client can lose its connection (e.g. Postgres restarts). pg emits
   // 'error' on the pool; with no listener Node treats it as unhandled and the

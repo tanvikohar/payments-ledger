@@ -3,6 +3,7 @@ import request from "supertest";
 import { Pool } from "pg";
 import { createApp } from "../src/app";
 import { createPool } from "../src/db";
+import { expectLedgerConsistent } from "./invariants";
 import { TEST_DATABASE_URL, truncateAll } from "./testDb";
 
 let pool: Pool;
@@ -39,24 +40,6 @@ async function counts() {
   return rows[0] as { transfers: number; entries: number };
 }
 
-/** Invariants that must hold after any sequence of transfers. */
-async function expectLedgerConsistent(expectedTotalCents: number) {
-  const { rows } = await pool.query(`
-    SELECT
-      (SELECT coalesce(sum(balance_cents), 0)::bigint FROM accounts)           AS total,
-      (SELECT count(*)::int FROM accounts WHERE balance_cents < 0)             AS negative,
-      (SELECT coalesce(sum(amount_cents), 0)::bigint FROM ledger_entries)      AS entries_sum,
-      (SELECT count(*)::int FROM (SELECT transfer_id FROM ledger_entries
-                                  GROUP BY transfer_id
-                                  HAVING count(*) <> 2 OR sum(amount_cents) <> 0) bad) AS bad_transfers`);
-  expect(rows[0]).toEqual({
-    total: String(expectedTotalCents),
-    negative: 0,
-    entries_sum: "0",
-    bad_transfers: 0,
-  });
-}
-
 describe("POST /transfers", () => {
   it("moves money and writes one transfer plus two balancing ledger entries", async () => {
     const alice = await createAccount(10_000);
@@ -84,7 +67,7 @@ describe("POST /transfers", () => {
       { account_id: alice, amount_cents: -1_999 },
       { account_id: bob, amount_cents: 1_999 },
     ]);
-    await expectLedgerConsistent(12_500);
+    await expectLedgerConsistent(pool, 12_500);
   });
 
   it("works in both directions (higher id to lower id)", async () => {
@@ -212,7 +195,7 @@ describe("concurrent transfers", () => {
     expect(statuses).toEqual([201, 201, 201, 201, 201, 422, 422, 422, 422, 422]);
     expect(await balanceOf(source)).toBe(0);
     expect(await balanceOf(sink)).toBe(500);
-    await expectLedgerConsistent(500);
+    await expectLedgerConsistent(pool, 500);
   });
 
   it("does not deadlock when A->B and B->A run at the same time", async () => {
@@ -229,6 +212,6 @@ describe("concurrent transfers", () => {
     expect(responses.map((r) => r.status)).toEqual(Array(40).fill(201));
     expect(await balanceOf(a)).toBe(10_000 - 20 * 7 + 20 * 3);
     expect(await balanceOf(b)).toBe(10_000 + 20 * 7 - 20 * 3);
-    await expectLedgerConsistent(20_000);
+    await expectLedgerConsistent(pool, 20_000);
   });
 });
