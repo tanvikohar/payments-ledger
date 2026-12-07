@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "bench": "npm run build && tsx scripts/benchmark.ts"
   },
   "keywords": [],
   "author": "",
