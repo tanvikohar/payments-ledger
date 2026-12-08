@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc",
-    "bench": "npm run build && tsx scripts/benchmark.ts"
+    "bench": "npm run build && tsx scripts/benchmark.ts",
+    "migrate": "tsx src/migrate.ts"
   },
   "keywords": [],
   "author": "",

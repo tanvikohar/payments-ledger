@@ -1,7 +1,7 @@
 -- 001_init.sql: core ledger schema.
 -- All money is stored as BIGINT cents. Never use NUMERIC/FLOAT for amounts here.
-
-BEGIN;
+-- No BEGIN/COMMIT here: src/migrate.ts runs each file in its own transaction,
+-- together with the row that records it as applied.
 
 CREATE TABLE accounts (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -34,5 +34,3 @@ CREATE TABLE ledger_entries (
 );
 
 CREATE INDEX ledger_entries_account_id_idx ON ledger_entries (account_id);
-
-COMMIT;

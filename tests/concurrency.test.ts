@@ -22,7 +22,7 @@ const POOL_SIZE = 40;
 let pool: Pool;
 
 beforeAll(() => {
-  pool = createPool(TEST_DATABASE_URL, POOL_SIZE);
+  pool = createPool(TEST_DATABASE_URL, { max: POOL_SIZE });
 });
 beforeEach(() => truncateAll(pool));
 afterAll(() => pool.end());

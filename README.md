@@ -100,11 +100,28 @@ docker compose up --build
 npm ci
 createdb ledger
 export DATABASE_URL=postgres://localhost:5432/ledger
-psql "$DATABASE_URL" -f migrations/001_init.sql -f migrations/002_idempotency_keys.sql
+npm run migrate                  # applies any new files in migrations/
 npm run dev
 ```
 
-**Tests:** `npm test` runs all 75 tests against a separate `ledger_test` database, which is created and rebuilt from `migrations/` on every run. Point it elsewhere with `TEST_DATABASE_URL`; it refuses any database whose name doesn't end in `_test`.
+**Tests:** `npm test` runs all 104 tests against a separate `ledger_test` database, which is created and rebuilt from `migrations/` on every run, using the same migration runner as production. Point it elsewhere with `TEST_DATABASE_URL`; it refuses any database whose name doesn't end in `_test`.
+
+## Configuration and deployment
+
+All settings come from environment variables and are validated at startup. A missing or malformed value stops the app with a message naming the variable (never its value, since `DATABASE_URL` contains the password).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_URL` | (required) | `postgres://user:password@host:5432/db` |
+| `PORT` | `3000` | Render sets `10000` |
+| `HOST` | `0.0.0.0` | All interfaces, so the platform's router can reach the container |
+| `DATABASE_SSL` | `require` if `NODE_ENV=production`, else `disable` | `disable`, `require` (encrypted, certificate not verified) or `verify-full` (certificate and hostname verified) |
+| `DATABASE_CA_CERT` | (none) | PEM certificate for `verify-full` with a private CA |
+| `DATABASE_POOL_SIZE` | `10` | Max database connections per instance |
+
+**Migrations** (`src/migrate.ts`) run automatically when the container starts, before the server. Applied files are recorded in a `schema_migrations` table, so a restart applies nothing. Each file runs in its own transaction. A Postgres advisory lock stops two instances starting at the same time from both migrating. If a migration fails, the server doesn't start, so new code never runs against an old schema.
+
+**Deploying to Render:** create a Postgres database and a Docker web service in the same region, set `DATABASE_URL` to the database's *Internal* URL, and set the health check path to `/health`. Render's internal connections use self-signed certificates, so `require` (the production default) is the strongest TLS mode they support.
 
 ## Design decisions
 
@@ -120,7 +137,7 @@ npm run dev
 
 ## Testing
 
-- **75 tests** across accounts, transfers, idempotency, health and concurrency, run in CI on Node 20 and 24 against a real PostgreSQL 16.
+- **104 tests** across accounts, transfers, idempotency, health, concurrency, configuration and migrations, run in CI on Node 20 and 24 against a real PostgreSQL 16.
 - **Stress tests** (`tests/concurrency.test.ts`) run 1,000 transfers at once and then check the invariants: money conserved, no negative balances, every transfer has exactly two entries that cancel out, and every balance equals its starting balance plus its ledger entries. Random scenarios use a fixed seed (`STRESS_SEED`) so failures are reproducible.
 - **The tests were checked by breaking the code.** Removing the row lock, locking in the wrong order, or using a naive idempotency check each makes the concurrency tests fail.
 - **CI also builds the Docker image,** starts the stack with docker compose and runs an end-to-end smoke test over HTTP.
@@ -152,7 +169,9 @@ All 11,500 transfers in the run succeeded, and the invariants held afterwards.
 - **Idempotency keys are global and kept forever.** In production they would be scoped per client and expire, for example after 24 hours, with a cleanup job.
 - **Waiting requests hold a database connection.** A burst of retries on one slow key or account can use up the pool. A `lock_timeout` would cap the wait.
 - **Single currency, no transaction history endpoint, no pagination.**
-- **No migration tool.** Migrations are plain SQL files. docker compose applies them only when the database volume is new, and the demo database password is hard-coded.
+- **Migrations only go forward.** There are no down migrations, so undoing a schema change means writing a new migration. Because each file runs inside a transaction, statements that can't run in one (such as `CREATE INDEX CONCURRENTLY`) aren't supported.
+- **TLS on Render's internal network isn't certificate-verified.** Traffic is encrypted, but a machine inside the private network could impersonate the database. Render's internal certificates are self-signed, so `verify-full` isn't possible there.
+- **Demo credentials:** the docker compose database password is hard-coded.
 - **Benchmark caveat:** everything ran on one laptop, so the absolute numbers are mainly useful for comparing the scenarios with each other.
 
 ## Project structure
@@ -162,7 +181,9 @@ migrations/            SQL schema (001 tables, 002 idempotency keys)
 src/
   app.ts               Express app setup (used by the server and the tests)
   server.ts            Entry point, graceful shutdown
-  db.ts                Connection pool, transaction helper, BIGINT handling
+  config.ts            Environment variables, validated at startup
+  migrate.ts           Migration runner (npm run migrate)
+  db.ts                Connection pool, TLS settings, transaction helper, BIGINT handling
   errors.ts            Error responses
   transfers.ts         Transfer logic: locking, idempotency, double entry
   routes/              accounts, transfers, health

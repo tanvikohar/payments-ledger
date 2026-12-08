@@ -1,6 +1,6 @@
 -- 002_idempotency_keys.sql: makes POST /transfers safe to retry.
-
-BEGIN;
+-- No BEGIN/COMMIT here: src/migrate.ts runs each file in its own transaction,
+-- together with the row that records it as applied.
 
 CREATE TABLE idempotency_keys (
     -- The primary key's unique index is what serialises concurrent requests
@@ -15,5 +15,3 @@ CREATE TABLE idempotency_keys (
     transfer_id  BIGINT      UNIQUE REFERENCES transfers (id),
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-COMMIT;

@@ -11,10 +11,8 @@ services:
       POSTGRES_DB: ledger
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Postgres runs these .sql files in alphabetical order, but only the
-      # first time, when the data volume is empty. See the README for the
-      # limitation this implies.
-      - ./migrations:/docker-entrypoint-initdb.d:ro
+      # Migrations are applied by the api container on every start
+      # (src/migrate.ts), so new ones run even on an existing volume.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
       interval: 2s
@@ -27,13 +25,16 @@ services:
     environment:
       # "db" is the service name above; compose gives each service a DNS name.
       DATABASE_URL: postgres://ledger:ledger@db:5432/ledger
+      # The image sets NODE_ENV=production, which defaults to TLS. This local
+      # Postgres container has no TLS, and traffic never leaves Docker's network.
+      DATABASE_SSL: disable
       PORT: "3000"
     ports:
       - "${API_PORT:-3000}:3000"
     depends_on:
       db:
-        # Wait until Postgres is actually accepting connections (and has run
-        # the migrations), not merely until its container has started.
+        # Wait until Postgres is actually accepting connections, not merely
+        # until its container has started.
         condition: service_healthy
 
 volumes:
