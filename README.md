@@ -6,6 +6,8 @@ A payments ledger API that stays correct under heavy concurrent load: no double-
 
 **Stack:** TypeScript · Node.js · Express · PostgreSQL (raw SQL via node-postgres) · zod · Jest + supertest · Docker · GitHub Actions
 
+**Live demo:** https://payments-ledger-2rys.onrender.com (hosted on Render's free tier, so the first request after a quiet period can take about a minute). Try `curl https://payments-ledger-2rys.onrender.com/health`.
+
 ## What it guarantees
 
 | Problem | How it's prevented | Proven by |
