@@ -63,6 +63,7 @@ Any error before `COMMIT` rolls the whole transaction back, including the idempo
 
 | Method | Path | Description |
 |---|---|---|
+| `GET` | `/` | Short description of the API: an HTML page in browsers, JSON for API clients |
 | `GET` | `/health` | 200 if the API can reach the database, 503 if not |
 | `POST` | `/accounts` | Create an account: `{ "name": "Alice", "initialBalanceCents": 10000 }` |
 | `GET` | `/accounts/:id` | Get an account and its balance |
@@ -104,7 +105,7 @@ npm run migrate                  # applies any new files in migrations/
 npm run dev
 ```
 
-**Tests:** `npm test` runs all 104 tests against a separate `ledger_test` database, which is created and rebuilt from `migrations/` on every run, using the same migration runner as production. Point it elsewhere with `TEST_DATABASE_URL`; it refuses any database whose name doesn't end in `_test`.
+**Tests:** `npm test` runs all 111 tests against a separate `ledger_test` database, which is created and rebuilt from `migrations/` on every run, using the same migration runner as production. Point it elsewhere with `TEST_DATABASE_URL`; it refuses any database whose name doesn't end in `_test`.
 
 ## Configuration and deployment
 
@@ -137,7 +138,7 @@ All settings come from environment variables and are validated at startup. A mis
 
 ## Testing
 
-- **104 tests** across accounts, transfers, idempotency, health, concurrency, configuration and migrations, run in CI on Node 20 and 24 against a real PostgreSQL 16.
+- **111 tests** across accounts, transfers, idempotency, health, concurrency, configuration and migrations, run in CI on Node 20 and 24 against a real PostgreSQL 16.
 - **Stress tests** (`tests/concurrency.test.ts`) run 1,000 transfers at once and then check the invariants: money conserved, no negative balances, every transfer has exactly two entries that cancel out, and every balance equals its starting balance plus its ledger entries. Random scenarios use a fixed seed (`STRESS_SEED`) so failures are reproducible.
 - **The tests were checked by breaking the code.** Removing the row lock, locking in the wrong order, or using a naive idempotency check each makes the concurrency tests fail.
 - **CI also builds the Docker image,** starts the stack with docker compose and runs an end-to-end smoke test over HTTP.
@@ -186,7 +187,7 @@ src/
   db.ts                Connection pool, TLS settings, transaction helper, BIGINT handling
   errors.ts            Error responses
   transfers.ts         Transfer logic: locking, idempotency, double entry
-  routes/              accounts, transfers, health
+  routes/              home (landing page), accounts, transfers, health
 tests/                 Jest tests, test database setup, shared invariant checks
 scripts/
   smoke-test.sh        End-to-end check against a running API

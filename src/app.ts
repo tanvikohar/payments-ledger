@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { errorHandler, notFoundHandler } from "./errors";
 import { accountsRouter } from "./routes/accounts";
 import { healthRouter } from "./routes/health";
+import { homeRouter } from "./routes/home";
 import { transfersRouter } from "./routes/transfers";
 
 /**
@@ -15,6 +16,7 @@ export function createApp(pool: Pool): express.Express {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "10kb" }));
 
+  app.use(homeRouter());
   app.use(healthRouter(pool));
   app.use(accountsRouter(pool));
   app.use(transfersRouter(pool));
